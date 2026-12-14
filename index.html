@@ -24,11 +24,11 @@
   .tag { font-size: 0.7rem; font-weight: 700; padding: 4px 8px; border-radius: 6px; letter-spacing: 0.5px; }
   .tag.atmos { background: rgba(0,212,255,0.15); color: var(--atmos); border: 1px solid rgba(0,212,255,0.3); }
   .tag.std { background: rgba(255,255,255,0.08); color: var(--sub); }
-  .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.8); backdrop-filter: blur(8px); z-index: 50; padding: 20px; overflow-y: auto; }
+  .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.85); backdrop-filter: blur(8px); z-index: 50; padding: 20px; overflow-y: auto; }
   .modal-box { background: var(--card); max-width: 600px; margin: 40px auto; padding: 24px; border-radius: 18px; border: 1px solid #2c2c35; }
   .modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; border-bottom: 1px solid #2c2c35; padding-bottom: 12px; }
   .close { background: #2c2c35; border: none; color: #fff; padding: 6px 12px; border-radius: 8px; cursor: pointer; }
-  .lyrics { line-height: 1.8; font-size: 1.05rem; color: #e5e5ea; white-space: pre-wrap; }
+  .lyrics { line-height: 1.9; font-size: 1.05rem; color: #e5e5ea; white-space: pre-wrap; }
 </style>
 </head>
 <body>
@@ -47,10 +47,12 @@
   </div>
 </div>
 <script>
+const RAW = 'https://raw.githubusercontent.com/cocogogoinwza/my-atmos-lyrics/main/';
 let entries = [];
-fetch('index.json').then(r => r.json()).then(data => {
+
+fetch(RAW + 'index.json').then(r => r.json()).then(data => {
   entries = Object.entries(data).map(([k, v]) => {
-    const file = typeof v === 'string' ? v : (v.file || v.path || '');
+    const file = typeof v === 'string' ? v : (v.file || v.path || v.ttml || '');
     return { key: k, file, isAtmos: file.includes('_atmos') };
   });
   const atmosCount = entries.filter(e => e.isAtmos).length;
@@ -71,7 +73,7 @@ fetch('index.json').then(r => r.json()).then(data => {
 
 function render(items) {
   document.getElementById('list').innerHTML = items.map(e => `
-    <div class="item" onclick="openLyric('${e.key.replace(/'/g, "\\'")}', '${e.file}')">
+    <div class="item" onclick="openLyric(${JSON.stringify(e.key).replace(/"/g, '&quot;')}, '${e.file}')">
       <div><div class="title">${e.key}</div><div class="file">${e.file}</div></div>
       <span class="tag ${e.isAtmos ? 'atmos' : 'std'}">${e.isAtmos ? 'ATMOS' : 'SYNC'}</span>
     </div>
@@ -82,9 +84,16 @@ function openLyric(title, file) {
   document.getElementById('modal').style.display = 'block';
   document.getElementById('m-title').textContent = title;
   document.getElementById('m-body').textContent = 'กำลังโหลดเนื้อเพลง...';
-  fetch(file).then(r => r.text()).then(xml => {
+  if (!file) { document.getElementById('m-body').textContent = 'ไม่พบชื่อไฟล์ในสารบัญ'; return; }
+  fetch(RAW + file).then(r => { if (!r.ok) throw new Error(); return r.text(); }).then(xml => {
     const doc = new DOMParser().parseFromString(xml, 'text/xml');
-    const lines = [...doc.querySelectorAll('p')].map(p => p.textContent.trim()).filter(Boolean);
+    let pNodes = [...doc.getElementsByTagName('p')];
+    if (!pNodes.length) pNodes = [...doc.getElementsByTagNameNS('*', 'p')];
+    const lines = pNodes.map(p => {
+      const spans = [...p.getElementsByTagName('span')];
+      if (spans.length) return spans.map(s => s.textContent).join(' ').replace(/\s+/g, ' ').trim();
+      return p.textContent.replace(/\s+/g, ' ').trim();
+    }).filter(Boolean);
     document.getElementById('m-body').textContent = lines.length ? lines.join('\n') : 'ไม่พบข้อความเนื้อเพลง';
   }).catch(() => document.getElementById('m-body').textContent = 'โหลดไฟล์ไม่สำเร็จ');
 }
