@@ -33,7 +33,7 @@
 </head>
 <body>
 <header>
-  <h1>Atmos Lyrics Vault <small style="font-size:0.8rem;opacity:0.5">v3</small></h1>
+  <h1>Atmos Lyrics Vault</h1>
   <div class="stats" id="stats">Loading vault...</div>
 </header>
 <div class="search-box">
@@ -42,7 +42,10 @@
 <div class="list" id="list"></div>
 <div class="modal" id="modal" onclick="if(event.target===this)this.style.display='none'">
   <div class="modal-box">
-    <div class="modal-head"><b id="m-title">Lyrics</b><button class="close" onclick="document.getElementById('modal').style.display='none'">ปิด</button></div>
+    <div class="modal-head">
+      <div><b id="m-title">Lyrics</b> <span id="m-tag"></span></div>
+      <button class="close" onclick="document.getElementById('modal').style.display='none'">ปิด</button>
+    </div>
     <div class="lyrics" id="m-body">Loading...</div>
   </div>
 </div>
@@ -52,14 +55,12 @@ let entries = [];
 
 fetch(RAW + 'index.json').then(r => r.json()).then(data => {
   entries = Object.entries(data).map(([k, v]) => {
-    const file = typeof v === 'string' ? v : (v.file || v.path || v.ttml || '');
-    return { key: k, file, isAtmos: file.includes('_atmos') };
+    const id = typeof v === 'string' ? v : (v.file || v.path || v.ttml || '');
+    return { key: k, id };
   });
-  const atmosCount = entries.filter(e => e.isAtmos).length;
   document.getElementById('stats').innerHTML = `
-    <div class="badge">ทั้งหมด <b>${entries.length.toLocaleString()}</b> รายการ</div>
-    <div class="badge">Atmos <b>${atmosCount.toLocaleString()}</b></div>
-    <div class="badge">Sync <b>${(entries.length - atmosCount).toLocaleString()}</b></div>
+    <div class="badge">สารบัญ <b>${entries.length.toLocaleString()}</b> รายการ</div>
+    <div class="badge">คลังไฟล์ <b>12,420</b> เพลง</div>
   `;
   const q = document.getElementById('q');
   q.disabled = false;
@@ -73,9 +74,9 @@ fetch(RAW + 'index.json').then(r => r.json()).then(data => {
 
 function render(items) {
   document.getElementById('list').innerHTML = items.map(e => `
-    <div class="item" onclick="openLyric(${JSON.stringify(e.key).replace(/"/g, '&quot;')}, '${e.file}')">
-      <div><div class="title">${e.key}</div><div class="file">${e.file}</div></div>
-      <span class="tag ${e.isAtmos ? 'atmos' : 'std'}">${e.isAtmos ? 'ATMOS' : 'SYNC'}</span>
+    <div class="item" onclick="openLyric(${JSON.stringify(e.key).replace(/"/g, '&quot;')}, '${e.id}')">
+      <div><div class="title">${e.key}</div><div class="file">${e.id}</div></div>
+      <span class="tag atmos">TTML</span>
     </div>
   `).join('');
 }
@@ -86,16 +87,29 @@ function decodeHtml(str) {
   return txt.value;
 }
 
-function openLyric(title, file) {
+async function openLyric(title, id) {
   document.getElementById('modal').style.display = 'block';
   document.getElementById('m-title').textContent = title;
+  document.getElementById('m-tag').innerHTML = '';
   document.getElementById('m-body').textContent = 'กำลังโหลดเนื้อเพลง...';
-  if (!file) { document.getElementById('m-body').textContent = 'ไม่พบชื่อไฟล์ในสารบัญ'; return; }
-  fetch(RAW + file).then(r => { if (!r.ok) throw new Error(r.status); return r.text(); }).then(xml => {
-    const matches = [...xml.matchAll(/<(?:tt:)?p\b[^>]*>([\s\S]*?)<\/(?:tt:)?p>/gi)];
-    const lines = matches.map(m => decodeHtml(m[1].replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim()).filter(Boolean);
-    document.getElementById('m-body').textContent = lines.length ? lines.join('\n') : ('ไฟล์ว่างหรือรูปแบบไม่ตรง: ' + file);
-  }).catch(err => document.getElementById('m-body').textContent = 'โหลดไฟล์ไม่สำเร็จ (' + file + ')');
+
+  const candidates = id.endsWith('.ttml') ? [id] : [`${id}_atmos.ttml`, `${id}.ttml`];
+  for (const file of candidates) {
+    try {
+      const r = await fetch(RAW + file);
+      if (!r.ok) continue;
+      const xml = await r.text();
+      const matches = [...xml.matchAll(/<(?:tt:)?p\b[^>]*>([\s\S]*?)<\/(?:tt:)?p>/gi)];
+      const lines = matches.map(m => decodeHtml(m[1].replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim()).filter(Boolean);
+      if (lines.length) {
+        const isAtmos = file.includes('_atmos');
+        document.getElementById('m-tag').innerHTML = `<span class="tag ${isAtmos ? 'atmos' : 'std'}" style="margin-left:8px">${isAtmos ? 'ATMOS' : 'SYNC'}</span>`;
+        document.getElementById('m-body').textContent = lines.join('\n');
+        return;
+      }
+    } catch (e) {}
+  }
+  document.getElementById('m-body').textContent = `ไม่พบไฟล์เนื้อเพลงสำหรับรหัส ${id}`;
 }
 </script>
 </body>
