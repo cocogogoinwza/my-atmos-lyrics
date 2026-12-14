@@ -33,7 +33,7 @@
 </head>
 <body>
 <header>
-  <h1>Atmos Lyrics Vault</h1>
+  <h1>Atmos Lyrics Vault <small style="font-size:0.8rem;opacity:0.5">v3</small></h1>
   <div class="stats" id="stats">Loading vault...</div>
 </header>
 <div class="search-box">
@@ -80,22 +80,22 @@ function render(items) {
   `).join('');
 }
 
+function decodeHtml(str) {
+  const txt = document.createElement('textarea');
+  txt.innerHTML = str;
+  return txt.value;
+}
+
 function openLyric(title, file) {
   document.getElementById('modal').style.display = 'block';
   document.getElementById('m-title').textContent = title;
   document.getElementById('m-body').textContent = 'กำลังโหลดเนื้อเพลง...';
   if (!file) { document.getElementById('m-body').textContent = 'ไม่พบชื่อไฟล์ในสารบัญ'; return; }
-  fetch(RAW + file).then(r => { if (!r.ok) throw new Error(); return r.text(); }).then(xml => {
-    const doc = new DOMParser().parseFromString(xml, 'text/xml');
-    let pNodes = [...doc.getElementsByTagName('p')];
-    if (!pNodes.length) pNodes = [...doc.getElementsByTagNameNS('*', 'p')];
-    const lines = pNodes.map(p => {
-      const spans = [...p.getElementsByTagName('span')];
-      if (spans.length) return spans.map(s => s.textContent).join(' ').replace(/\s+/g, ' ').trim();
-      return p.textContent.replace(/\s+/g, ' ').trim();
-    }).filter(Boolean);
-    document.getElementById('m-body').textContent = lines.length ? lines.join('\n') : 'ไม่พบข้อความเนื้อเพลง';
-  }).catch(() => document.getElementById('m-body').textContent = 'โหลดไฟล์ไม่สำเร็จ');
+  fetch(RAW + file).then(r => { if (!r.ok) throw new Error(r.status); return r.text(); }).then(xml => {
+    const matches = [...xml.matchAll(/<(?:tt:)?p\b[^>]*>([\s\S]*?)<\/(?:tt:)?p>/gi)];
+    const lines = matches.map(m => decodeHtml(m[1].replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim()).filter(Boolean);
+    document.getElementById('m-body').textContent = lines.length ? lines.join('\n') : ('ไฟล์ว่างหรือรูปแบบไม่ตรง: ' + file);
+  }).catch(err => document.getElementById('m-body').textContent = 'โหลดไฟล์ไม่สำเร็จ (' + file + ')');
 }
 </script>
 </body>
